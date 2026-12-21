@@ -113,22 +113,6 @@
 
   <!-- ============ OFFER EVALUATOR ============ -->
   <section id="paneEval">
-    <div class="card hidden" id="firstRun">
-      <p class="eyebrow">First run — sixty seconds</p>
-      <h2>Set your numbers once</h2>
-      <p class="hint" style="margin-top:0">Four numbers make every verdict yours: where you start from, the mileage rate, the pay you aim for, and the least you will take. You can change them any time under Your numbers, at the bottom of either screen.</p>
-      <label for="frBase">Home base town</label>
-      <input id="frBase" type="text" placeholder="e.g. Prosser" autocomplete="off">
-      <label for="frIrs">Mileage rate ($/mile)</label>
-      <input id="frIrs" type="number" inputmode="decimal" min="0" step="0.01">
-      <label for="frTarget">Target pay ($/hour)</label>
-      <input id="frTarget" type="number" inputmode="numeric" min="0" step="5">
-      <label for="frFloor">Floor ($/hour) — below this, pass</label>
-      <input id="frFloor" type="number" inputmode="numeric" min="0" step="5">
-      <button class="bigbtn" onclick="saveFirstRun()">Save my numbers</button>
-      <button class="ghostbtn" onclick="skipFirstRun()">Skip — use the standard numbers</button>
-    </div>
-
     <div class="card">
       <p class="eyebrow">Before you answer</p>
       <h2>The offer</h2>
@@ -197,6 +181,7 @@
     <div class="card" id="result">
       <div class="verdict" id="verdictBox"><div class="v" id="verdictWord"></div><div class="s" id="verdictSub"></div></div>
       <table id="breakdown"></table>
+      <p class="hint" id="defaultsNote">Figured with standard average numbers. Set your own under Your numbers, at the bottom of the screen, for an evaluation tuned to your real costs.</p>
       <button class="ghostbtn hidden" id="counterBtn" onclick="showCounterMsg()">Write my counter message</button>
       <div id="counterBox" class="hidden">
         <label for="counterText">Copy it and send it from your own messaging app — this app sends nothing itself.</label>
@@ -400,40 +385,6 @@ function saveSettings(){
     homeBase:homeBaseEl.value.trim() };
   localStorage.setItem("soe_settings", JSON.stringify(s));
   note("Settings saved on this phone.");
-}
-
-// ---------- Guided first run ----------
-// Shows once, on a fresh install (no saved settings, never dismissed),
-// prefilled with the current defaults. Never blocks evaluation: it is a
-// card at the top of the Evaluator, and skipping costs one tap.
-var FIRST_KEY = "soe_first_run_done";
-function maybeShowFirstRun(){
-  var card = document.getElementById("firstRun");
-  if(!card) return;
-  if(localStorage.getItem("soe_settings") || localStorage.getItem(FIRST_KEY)) return;
-  var s = settings();
-  document.getElementById("frIrs").value = s.irs;
-  document.getElementById("frTarget").value = s.target;
-  document.getElementById("frFloor").value = s.floor;
-  document.getElementById("frBase").value = s.homeBase || "";
-  card.classList.toggle("hidden", false);
-}
-function saveFirstRun(){
-  function num(id, dflt){ var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? dflt : v; }
-  var cur = settings();
-  var s = { irs:num("frIrs", DEF.irs), cpp:cur.cpp,
-    target:num("frTarget", DEF.target), floor:num("frFloor", DEF.floor),
-    homeBase:document.getElementById("frBase").value.trim() };
-  localStorage.setItem("soe_settings", JSON.stringify(s));
-  localStorage.setItem(FIRST_KEY, "1");
-  fillSettings();
-  document.getElementById("firstRun").classList.toggle("hidden", true);
-  note("Your numbers are set. Every verdict from here is figured with them.");
-}
-function skipFirstRun(){
-  localStorage.setItem(FIRST_KEY, "1");
-  document.getElementById("firstRun").classList.toggle("hidden", true);
-  note("Standard numbers it is. You can set your own any time under Your numbers.");
 }
 
 // ---------- UI helpers ----------
@@ -1037,7 +988,6 @@ function scanScreenshot(input){
 migrate();
 typeDefaults(); fillSettings();
 renderPast(); renderPost();
-maybeShowFirstRun();
 </script>
 <div id="toast" class="toast" role="status"></div>
 <script>
