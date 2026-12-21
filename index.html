@@ -4,6 +4,51 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SealMentor — Draft</title>
+<script>
+// ---------- On-device error log (soe_errlog) ----------
+// Installed before anything else on the page so it can catch errors from
+// every later script. It only RECORDS, on this phone: no network calls,
+// nothing is ever sent anywhere by the app itself.
+(function(){
+  var LOG_KEY = "soe_errlog", ALIVE_KEY = "soe_alive", MAX_EVENTS = 20;
+  function readLog(){
+    try{ var a = JSON.parse(localStorage.getItem(LOG_KEY) || "[]"); return Array.isArray(a) ? a : []; }
+    catch(e){ return []; }
+  }
+  function writeLog(a){
+    try{ localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(-MAX_EVENTS))); }catch(e){}
+  }
+  function logEvent(kind, message, source){
+    var a = readLog();
+    a.push({ t:new Date().toISOString(), kind:String(kind || "error"),
+      message:String(message || ""), source: source ? String(source) : "" });
+    writeLog(a);
+  }
+  window.__soeLogEvent = logEvent;
+  window.addEventListener("error", function(e){
+    var msg = (e && e.message) ? e.message : "Unknown error";
+    var src = "";
+    if(e && e.filename) src = e.filename + (e.lineno ? ":" + e.lineno : "");
+    logEvent("error", msg, src);
+  });
+  window.addEventListener("unhandledrejection", function(e){
+    var r = e ? e.reason : null;
+    logEvent("unhandledrejection", (r && r.message) ? r.message : String(r), "");
+  });
+  // Sudden-exit marker: the alive flag stays set while a session runs and
+  // is cleared on a clean exit (pagehide / beforeunload). Finding it still
+  // set at load means the previous session never got to say goodbye.
+  try{
+    if(localStorage.getItem(ALIVE_KEY) === "1"){
+      logEvent("sudden-exit", "Previous session ended suddenly (possible freeze or crash)", "");
+    }
+    localStorage.setItem(ALIVE_KEY, "1");
+  }catch(e){}
+  function clearAlive(){ try{ localStorage.removeItem(ALIVE_KEY); }catch(e){} }
+  window.addEventListener("pagehide", clearAlive);
+  window.addEventListener("beforeunload", clearAlive);
+})();
+</script>
 <style>
   :root{
     --navy:#1e3a5f; --navy2:#162c47; --cream:#f7f1e3; --paper:#fffdf7;
@@ -206,6 +251,17 @@
       <button class="doorbtn" onclick="showSettings()" aria-label="Your numbers"><span class="gg" aria-hidden="true">&#9881;</span> Your numbers</button>
       <p class="hint">Your mileage rate, target, floor and home town — the numbers every verdict is figured with.</p>
     </div>
+
+    <div class="card">
+      <button class="ghostbtn" style="margin-top:0;font-size:15px;min-height:48px" onclick="toggleReportPanel('Eval')">Report a problem</button>
+      <div id="reportPanelEval" class="hidden">
+        <p class="hint">If the app froze or crashed, this gathers what happened — kept on this phone. Nothing is sent unless you send it.</p>
+        <textarea id="reportTextEval" rows="7" readonly></textarea>
+        <button class="ghostbtn" onclick="shareProblemReport('Eval')">Share report</button>
+        <a id="reportMailEval" class="ghostbtn" href="#" style="display:block;text-align:center;text-decoration:none">Email report</a>
+        <button class="ghostbtn" style="border-color:var(--bad);color:var(--bad)" onclick="clearProblemLog('Eval')">Clear error log</button>
+      </div>
+    </div>
   </section>
 
   <!-- ============ POST SIGNING ============ -->
@@ -294,6 +350,17 @@
     <div class="card">
       <button class="doorbtn" onclick="showSettings()" aria-label="Your numbers"><span class="gg" aria-hidden="true">&#9881;</span> Your numbers</button>
       <p class="hint">Your mileage rate, target, floor and home town — the numbers every verdict is figured with.</p>
+    </div>
+
+    <div class="card">
+      <button class="ghostbtn" style="margin-top:0;font-size:15px;min-height:48px" onclick="toggleReportPanel('Post')">Report a problem</button>
+      <div id="reportPanelPost" class="hidden">
+        <p class="hint">If the app froze or crashed, this gathers what happened — kept on this phone. Nothing is sent unless you send it.</p>
+        <textarea id="reportTextPost" rows="7" readonly></textarea>
+        <button class="ghostbtn" onclick="shareProblemReport('Post')">Share report</button>
+        <a id="reportMailPost" class="ghostbtn" href="#" style="display:block;text-align:center;text-decoration:none">Email report</a>
+        <button class="ghostbtn" style="border-color:var(--bad);color:var(--bad)" onclick="clearProblemLog('Post')">Clear error log</button>
+      </div>
     </div>
   </section>
 
@@ -1059,6 +1126,84 @@ function scanScreenshot(input){
     note.textContent = "The screenshot reader couldn't load or read that picture. Nothing was changed \u2014 typing works as always. (The first scan needs internet; after that it can work offline.)";
     scanning = false; btn.disabled = false;
   });
+}
+
+// ---------- Problem report (on-device error log -> a report YOU send) ----------
+// The log lives in soe_errlog (filled by the early head script). This
+// section only reads it and hands the text to the phone's own share /
+// mail / clipboard at the user's tap. The app sends nothing itself.
+var APP_VERSION = "soe-cache-v15";
+function readErrLog(){
+  try{ var a = JSON.parse(localStorage.getItem("soe_errlog") || "[]"); return Array.isArray(a) ? a : []; }
+  catch(e){ return []; }
+}
+function buildProblemReport(){
+  var lines = [];
+  lines.push("SealMentor problem report");
+  lines.push("App version: " + APP_VERSION);
+  lines.push("Date: " + new Date().toString());
+  lines.push("Device: " + (navigator.userAgent || "unknown"));
+  var h = loadHistory();
+  var signings = 0;
+  for(var i = 0; i < h.length; i++){ if(h[i].post) signings++; }
+  lines.push("Saved evaluations: " + h.length);
+  lines.push("Saved signings: " + signings);
+  var log = readErrLog();
+  if(!log.length){
+    lines.push("Errors recorded: No errors recorded");
+  } else {
+    lines.push("Errors recorded: " + log.length);
+    for(var j = 0; j < log.length; j++){
+      var ev = log[j];
+      lines.push("- [" + ev.t + "] " + ev.kind + ": " + ev.message + (ev.source ? " (" + ev.source + ")" : ""));
+    }
+  }
+  lines.push("Nothing in this report was sent automatically — you are sending it.");
+  return lines.join("\n");
+}
+function refreshReportPanel(suffix){
+  var txt = buildProblemReport();
+  document.getElementById("reportText" + suffix).value = txt;
+  document.getElementById("reportMail" + suffix).href =
+    "mailto:luigi6889@gmail.com?subject=" + encodeURIComponent("SealMentor problem report") +
+    "&body=" + encodeURIComponent(txt);
+}
+function toggleReportPanel(suffix){
+  var p = document.getElementById("reportPanel" + suffix);
+  var opening = p.classList.contains("hidden");
+  if(opening) refreshReportPanel(suffix);
+  p.classList.toggle("hidden", !opening);
+}
+function copyProblemReport(suffix){
+  var ta = document.getElementById("reportText" + suffix);
+  function done(){ note("Report copied. Paste it into a message or email to send it."); }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).then(done, function(){
+      ta.focus(); ta.select();
+      try{ document.execCommand("copy"); }catch(e){}
+      done();
+    });
+  } else {
+    ta.focus(); ta.select();
+    try{ document.execCommand("copy"); }catch(e){}
+    done();
+  }
+}
+function shareProblemReport(suffix){
+  var txt = document.getElementById("reportText" + suffix).value || buildProblemReport();
+  if(navigator.share){
+    navigator.share({ title:"SealMentor problem report", text:txt }).then(function(){}, function(err){
+      if(err && err.name === "AbortError") return;
+      copyProblemReport(suffix);
+    });
+  } else {
+    copyProblemReport(suffix);
+  }
+}
+function clearProblemLog(suffix){
+  try{ localStorage.removeItem("soe_errlog"); }catch(e){}
+  refreshReportPanel(suffix);
+  note("Error log cleared.");
 }
 
 // ---------- Init ----------
