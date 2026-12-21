@@ -287,6 +287,7 @@
       <div class="summary" id="summary" style="margin-bottom:14px"></div>
       <div id="pastList"></div>
       <button class="ghostbtn" onclick="exportCSV()">Export history (CSV)</button>
+      <button class="ghostbtn" onclick="shareCSV()">Share CSV</button>
       <button class="ghostbtn" style="border-color:var(--bad);color:var(--bad)" onclick="clearHistory()">Clear all history</button>
     </div>
 
@@ -536,6 +537,7 @@ function runEvaluation(){
   var s = settings();
   var pages = parseFloat(pagesEl.value)||0, signM = estimateSigning(typeEl.value, pages), prepM = parseFloat(optPrepEl.value)||0;
   var r = compute(fee, trip, pages, signM, prepM, s);
+  r.miles1 = trip.miles1;
   r.prepUsed = prepM;
   r.fee = fee; r.type = typeEl.value;
   // History stores a town name only — never a typed street address.
@@ -572,37 +574,58 @@ function runEvaluation(){
     rows.map(function(x,i){ return "<tr"+(i===rows.length-1||x[0]==="Net after costs"?" class='total'":"")+"><td>"+x[0]+"</td><td>"+x[1]+"</td></tr>"; }).join("");
   document.getElementById("saveBtn").textContent =
     (r.verdict==="ACCEPT" || r.verdict==="COUNTER") ? "I took this job →" : "Save evaluation";
-  document.getElementById("counterBtn").classList.toggle("hidden", r.verdict==="ACCEPT");
+  var cBtn = document.getElementById("counterBtn");
+  cBtn.textContent = r.verdict==="PASS" ? "Write my decline message" : "Write my counter message";
+  cBtn.classList.toggle("hidden", r.verdict==="ACCEPT");
   document.getElementById("counterBox").classList.toggle("hidden", true);
   var resEl = document.getElementById("result");
   resEl.style.display = "block";
   if(resEl.scrollIntoView){ try{ resEl.scrollIntoView({behavior:"smooth"}); }catch(e){} }
 }
 
-// ---------- Counter-offer message ----------
-// Built locally from the verdict's own numbers (type, town, the fee it
-// works at). No signer data exists in this app, so none can leak into the
-// message. The app sends nothing — the agent copies the text and sends it
-// from their own messaging app, as always.
-function buildCounterText(r){
-  var label = TYPE_LABELS[r.type] || "signing";
-  var where = r.town ? " in " + r.town : "";
-  return "Hello, thank you for the offer. This is for the " + label + " signing" + where + ". " +
-    "After figuring my drive, printing and my time, I can do this one at " + money(r.counter) + ". " +
-    "If that works on your end, I am happy to take it. Either way, thank you for thinking of me.";
+// ---------- Reply messages (Addendum 25) ----------
+// Two shapes, both in the voice of the reply Wicho actually sent on
+// Dec 17, 2026 (Coast2Coast, Moses Lake): thank them, plant the home
+// base, show the drive in real miles, name the fee that doesn't cover
+// it. A COUNTER verdict names the price it works at; a PASS verdict
+// names no price and spends its last line keeping the door open.
+// Built locally from the verdict's own numbers (fee, one-way miles,
+// town, counter) and the home base in Settings. No signer data exists
+// in this app, so none can leak into the message. No signature is
+// baked in — the sender signs it themselves when they paste it. The
+// app sends nothing — the agent copies the text and sends it from
+// their own messaging app, as always.
+function msgMoney(n){ return (Math.round(n) === n) ? "$" + n : money(n); }
+function buildMessageText(r){
+  var home = (settings().homeBase || "").trim();
+  var one = Math.round(r.miles1), rt = Math.round(r.rtMiles);
+  var head = "Thank you for thinking of me. " + (home ? "I'm based in " + home + ", and " : "");
+  var drive = r.town
+    ? r.town + " is about " + one + " miles each way for me, " + rt + " round trip, "
+    : "This signing is about " + one + " miles each way for me, " + rt + " round trip, ";
+  if(r.verdict === "PASS"){
+    return head + drive +
+      "so the " + msgMoney(r.fee) + " fee doesn't cover the travel on this one. " +
+      "Please keep me in mind for signings closer to " + (home ? home : "home") + ". " +
+      "I'm available Friday through Sunday with same-day scanbacks.";
+  }
+  return head + drive +
+    "so the " + msgMoney(r.fee) + " fee doesn't cover the travel and my time. " +
+    "I can do this one at " + msgMoney(r.counter) + ". " +
+    "I'm available Friday through Sunday with same-day scanbacks.";
 }
 function showCounterMsg(){
   if(!lastResult){ note("Evaluate an offer first."); return; }
   var r = Object.assign({}, lastResult);
   r.town = liveLabels().town;
-  document.getElementById("counterText").value = buildCounterText(r);
+  document.getElementById("counterText").value = buildMessageText(r);
   document.getElementById("counterBox").classList.toggle("hidden", false);
 }
 function copyCounterMsg(){
   var ta = document.getElementById("counterText");
-  if(!ta.value){ note("Write the counter message first."); return; }
+  if(!ta.value){ note("Write the message first."); return; }
   ta.focus(); ta.select();
-  function done(){ note("Counter message copied. Paste it into your own messaging app to send it."); }
+  function done(){ note((lastResult && lastResult.verdict==="PASS" ? "Decline" : "Counter") + " message copied. Paste it into your own messaging app to send it."); }
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(ta.value).then(done, function(){
       try{ document.execCommand("copy"); }catch(e){}
@@ -868,10 +891,14 @@ function addDirect(){
 }
 
 // ---------- CSV ----------
+// One builder for both exits (Addendum 25): Export downloads the file,
+// Share hands the identical bytes to the phone's share panel. The app
+// sends nothing itself either way — with Share, the user picks the
+// destination (Drive, Files, email) in their own panel.
 function csvQ(v){ return '"'+String(v===null||v===undefined?"":v).replace(/"/g,'""')+'"'; }
-function exportCSV(){
-  var h = loadHistory(); if(!h.length){ note("No history to export."); return; }
-  var csv = "date,town,type,company,fee,net,per_hour,verdict,actual_fee,actual_net,actual_per_hour,status,paid_date\n" + h.map(function(e){
+function buildCSV(){
+  var h = loadHistory(); if(!h.length) return null;
+  return "date,town,type,company,fee,net,per_hour,verdict,actual_fee,actual_net,actual_per_hour,status,paid_date\n" + h.map(function(e){
     var p = e.post || {};
     return [e.date, csvQ(e.town), e.type, csvQ(e.company||""), e.fee, e.net, e.perHour, e.verdict,
       (p.actualFee===null||p.actualFee===undefined?"":p.actualFee),
@@ -879,9 +906,30 @@ function exportCSV(){
       (p.actualPerHour===null||p.actualPerHour===undefined?"":p.actualPerHour),
       (p.status||""), (p.paidDate||"")].join(",");
   }).join("\n");
+}
+function downloadCSV(csv){
   var a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); a.download = "offer-history.csv"; a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+}
+function exportCSV(){
+  var csv = buildCSV();
+  if(csv === null){ note("No history to export."); return; }
+  downloadCSV(csv);
+}
+function shareCSV(){
+  var csv = buildCSV();
+  if(csv === null){ note("No history to share."); return; }
+  var file = null;
+  try{ file = new File([csv], "offer-history.csv", {type:"text/csv"}); }catch(e){}
+  if(file && navigator.canShare && navigator.share && navigator.canShare({ files:[file] })){
+    navigator.share({ files:[file] }).then(function(){}, function(err){
+      if(err && err.name === "AbortError") return; // the user closed the panel — their call, stay silent
+      downloadCSV(csv);                            // any other failure: the download still delivers the file
+    });
+  } else {
+    downloadCSV(csv);
+  }
 }
 
 // ---------- Screenshot fill (optional, on-device OCR) ----------
