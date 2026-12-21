@@ -17,12 +17,11 @@
     background:var(--cream); color:var(--ink); font-size:17px; line-height:1.45}
   header{position:relative; background:linear-gradient(160deg,var(--navy),var(--navy2)); color:var(--cream);
     padding:22px 18px 18px; border-bottom:4px solid var(--gold)}
-  .gearbtn{position:absolute; top:16px; right:16px; height:52px; padding:0 12px; border-radius:12px;
-    border:1.5px solid var(--gold); background:transparent; color:var(--gold); font-size:16px; font-weight:700;
-    line-height:1; cursor:pointer; display:flex; align-items:center; gap:6px}
-  .gearbtn .gg{font-size:23px; line-height:1}
-  .gearbtn{white-space:nowrap}
-  .brandrow{display:flex; align-items:center; gap:10px; padding-right:150px}
+  .doorbtn{width:100%; border:1.5px solid var(--navy); border-radius:14px; padding:13px; font-size:17px;
+    font-weight:800; background:transparent; color:var(--navy); cursor:pointer; min-height:52px;
+    display:flex; align-items:center; justify-content:center; gap:8px}
+  .doorbtn .gg{font-size:23px; line-height:1}
+  .brandrow{display:flex; align-items:center; gap:10px}
   .brandlogo{width:44px; height:44px; border-radius:11px; flex:none; display:block}
   .eyebrow{color:#a07d2c; font-size:12px; font-weight:800; letter-spacing:1.6px; margin:0 0 8px}
   .p-scheduled{background:var(--warnbg); color:var(--warn)}
@@ -104,7 +103,6 @@
   </div>
   <p>Know your numbers before you answer. Private — everything stays on this phone.</p>
   <span class="draft">DRAFT PROTOTYPE</span>
-  <button class="gearbtn" onclick="showSettings()" aria-label="Your numbers"><span class="gg" aria-hidden="true">&#9881;</span> Your numbers</button>
 </header>
 
 <main>
@@ -118,7 +116,7 @@
     <div class="card hidden" id="firstRun">
       <p class="eyebrow">First run — sixty seconds</p>
       <h2>Set your numbers once</h2>
-      <p class="hint" style="margin-top:0">Four numbers make every verdict yours: where you start from, the mileage rate, the pay you aim for, and the least you will take. You can change them any time under Your numbers (top right).</p>
+      <p class="hint" style="margin-top:0">Four numbers make every verdict yours: where you start from, the mileage rate, the pay you aim for, and the least you will take. You can change them any time under Your numbers, at the bottom of either screen.</p>
       <label for="frBase">Home base town</label>
       <input id="frBase" type="text" placeholder="e.g. Prosser" autocomplete="off">
       <label for="frIrs">Mileage rate ($/mile)</label>
@@ -218,6 +216,11 @@
       <label for="optPrep">Prep, scanbacks &amp; drop-off (min) <span style="font-weight:400;color:var(--muted)">(only counted if you add it)</span></label>
       <input id="optPrep" type="number" inputmode="numeric" min="0" step="5" placeholder="e.g. 15">
     </div>
+
+    <div class="card">
+      <button class="doorbtn" onclick="showSettings()" aria-label="Your numbers"><span class="gg" aria-hidden="true">&#9881;</span> Your numbers</button>
+      <p class="hint">Your mileage rate, target, floor and home town — the numbers every verdict is figured with.</p>
+    </div>
   </section>
 
   <!-- ============ POST SIGNING ============ -->
@@ -300,6 +303,11 @@
       <div id="pastList"></div>
       <button class="ghostbtn" onclick="exportCSV()">Export history (CSV)</button>
       <button class="ghostbtn" style="border-color:var(--bad);color:var(--bad)" onclick="clearHistory()">Clear all history</button>
+    </div>
+
+    <div class="card">
+      <button class="doorbtn" onclick="showSettings()" aria-label="Your numbers"><span class="gg" aria-hidden="true">&#9881;</span> Your numbers</button>
+      <p class="hint">Your mileage rate, target, floor and home town — the numbers every verdict is figured with.</p>
     </div>
   </section>
 
