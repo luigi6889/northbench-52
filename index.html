@@ -38,9 +38,10 @@
   .card h2{margin:0 0 10px; font-size:15px; text-transform:uppercase; letter-spacing:1px; color:var(--navy)}
   label{display:block; font-weight:600; font-size:14px; margin:12px 0 5px}
   label:first-of-type{margin-top:0}
-  input,select{width:100%; font-size:17px; padding:13px 12px; border:1.5px solid #cfc7ae;
+  input,select,textarea{width:100%; font-size:17px; padding:13px 12px; border:1.5px solid #cfc7ae;
     border-radius:12px; background:#fff; color:var(--ink); min-height:52px}
-  input:focus,select:focus{outline:2px solid var(--gold); border-color:var(--gold)}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--gold); border-color:var(--gold)}
+  textarea{font-family:inherit; resize:vertical; line-height:1.4}
   .row{display:flex; gap:10px} .row>div{flex:1}
   .seg{display:flex; background:#eee6d2; border-radius:12px; padding:4px; gap:4px}
   .seg button{flex:1; border:0; background:transparent; padding:12px 6px; font-size:15px; font-weight:700;
@@ -107,6 +108,22 @@
 
   <!-- ============ OFFER EVALUATOR ============ -->
   <section id="paneEval">
+    <div class="card hidden" id="firstRun">
+      <p class="eyebrow">First run — sixty seconds</p>
+      <h2>Set your numbers once</h2>
+      <p class="hint" style="margin-top:0">Four numbers make every verdict yours: where you start from, the mileage rate, the pay you aim for, and the least you will take. You can change them any time in Settings (the gear, top right).</p>
+      <label for="frBase">Home base town</label>
+      <input id="frBase" type="text" placeholder="e.g. Prosser" autocomplete="off">
+      <label for="frIrs">Mileage rate ($/mile)</label>
+      <input id="frIrs" type="number" inputmode="decimal" min="0" step="0.01">
+      <label for="frTarget">Target pay ($/hour)</label>
+      <input id="frTarget" type="number" inputmode="numeric" min="0" step="5">
+      <label for="frFloor">Floor ($/hour) — below this, pass</label>
+      <input id="frFloor" type="number" inputmode="numeric" min="0" step="5">
+      <button class="bigbtn" onclick="saveFirstRun()">Save my numbers</button>
+      <button class="ghostbtn" onclick="skipFirstRun()">Skip — use the standard numbers</button>
+    </div>
+
     <div class="card">
       <p class="eyebrow">Before you answer</p>
       <h2>The offer</h2>
@@ -175,6 +192,12 @@
     <div class="card" id="result">
       <div class="verdict" id="verdictBox"><div class="v" id="verdictWord"></div><div class="s" id="verdictSub"></div></div>
       <table id="breakdown"></table>
+      <button class="ghostbtn hidden" id="counterBtn" onclick="showCounterMsg()">Write my counter message</button>
+      <div id="counterBox" class="hidden">
+        <label for="counterText">Copy it and send it from your own messaging app — this app sends nothing itself.</label>
+        <textarea id="counterText" rows="4" readonly></textarea>
+        <button class="ghostbtn" onclick="copyCounterMsg()">Copy message</button>
+      </div>
       <button class="ghostbtn" id="saveBtn" onclick="saveEntry()">Save evaluation</button>
       <p class="hint">Saving stores only the date, town, type, company and the math — never a signer name or address.</p>
     </div>
@@ -290,6 +313,15 @@
       <input id="homeBase" type="text" placeholder="e.g. Prosser" autocomplete="off">
       <button class="bigbtn" onclick="saveSettings()">Save settings</button>
     </div>
+    <div class="card">
+      <h2>Washington fee card</h2>
+      <p class="hint" style="margin-top:0">The most a Washington notary may charge for a notarial act, per WAC 308-30-220. A quick reference when an offer's fee looks off.</p>
+      <table>
+        <tr><td>In-person notarial act</td><td>$15.00</td></tr>
+        <tr><td>Remote (online) notarial act</td><td>$25.00</td></tr>
+      </table>
+      <p class="hint">Washington reference only — the statutory maximum per act, from WAC 308-30-220.</p>
+    </div>
   </section>
 </main>
 
@@ -353,6 +385,40 @@ function saveSettings(){
     homeBase:homeBaseEl.value.trim() };
   localStorage.setItem("soe_settings", JSON.stringify(s));
   note("Settings saved on this phone.");
+}
+
+// ---------- Guided first run ----------
+// Shows once, on a fresh install (no saved settings, never dismissed),
+// prefilled with the current defaults. Never blocks evaluation: it is a
+// card at the top of the Evaluator, and skipping costs one tap.
+var FIRST_KEY = "soe_first_run_done";
+function maybeShowFirstRun(){
+  var card = document.getElementById("firstRun");
+  if(!card) return;
+  if(localStorage.getItem("soe_settings") || localStorage.getItem(FIRST_KEY)) return;
+  var s = settings();
+  document.getElementById("frIrs").value = s.irs;
+  document.getElementById("frTarget").value = s.target;
+  document.getElementById("frFloor").value = s.floor;
+  document.getElementById("frBase").value = s.homeBase || "";
+  card.classList.toggle("hidden", false);
+}
+function saveFirstRun(){
+  function num(id, dflt){ var v = parseFloat(document.getElementById(id).value); return isNaN(v) ? dflt : v; }
+  var cur = settings();
+  var s = { irs:num("frIrs", DEF.irs), cpp:cur.cpp,
+    target:num("frTarget", DEF.target), floor:num("frFloor", DEF.floor),
+    homeBase:document.getElementById("frBase").value.trim() };
+  localStorage.setItem("soe_settings", JSON.stringify(s));
+  localStorage.setItem(FIRST_KEY, "1");
+  fillSettings();
+  document.getElementById("firstRun").classList.toggle("hidden", true);
+  note("Your numbers are set. Every verdict from here is figured with them.");
+}
+function skipFirstRun(){
+  localStorage.setItem(FIRST_KEY, "1");
+  document.getElementById("firstRun").classList.toggle("hidden", true);
+  note("Standard numbers it is. You can set your own any time in Settings.");
 }
 
 // ---------- UI helpers ----------
@@ -521,9 +587,9 @@ function runEvaluation(){
   box.className = "verdict " + r.cls;
   document.getElementById("verdictWord").textContent = r.verdict;
   document.getElementById("verdictSub").textContent =
-    r.verdict==="ACCEPT" ? money(r.perHour)+"/hr after real costs — at or above your target." :
-    r.verdict==="COUNTER" ? "Counter at "+money(r.counter)+" to reach your "+money(s.target)+"/hr target." :
-    "Even before your time, this barely pays. It only works at "+money(r.counter)+" — otherwise pass.";
+    r.verdict==="ACCEPT" ? money(r.perHour)+"/hr after real costs — that clears your "+money(s.target)+"/hr target." :
+    r.verdict==="COUNTER" ? money(r.perHour)+"/hr after real costs — above your "+money(s.floor)+"/hr floor, but short of your "+money(s.target)+"/hr target. Counter at "+money(r.counter)+" to reach your target." :
+    money(r.perHour)+"/hr after real costs — below your "+money(s.floor)+"/hr floor. It only works at "+money(r.counter)+" — otherwise pass.";
   var rows = [
     ["Offered fee", money(r.fee)],
     ["Round-trip miles", r.rtMiles.toFixed(1)+(r.estimated?" (est.)":"")],
@@ -539,9 +605,44 @@ function runEvaluation(){
     rows.map(function(x,i){ return "<tr"+(i===rows.length-1||x[0]==="Net after costs"?" class='total'":"")+"><td>"+x[0]+"</td><td>"+x[1]+"</td></tr>"; }).join("");
   document.getElementById("saveBtn").textContent =
     (r.verdict==="ACCEPT" || r.verdict==="COUNTER") ? "I took this job →" : "Save evaluation";
+  document.getElementById("counterBtn").classList.toggle("hidden", r.verdict==="ACCEPT");
+  document.getElementById("counterBox").classList.toggle("hidden", true);
   var resEl = document.getElementById("result");
   resEl.style.display = "block";
   if(resEl.scrollIntoView){ try{ resEl.scrollIntoView({behavior:"smooth"}); }catch(e){} }
+}
+
+// ---------- Counter-offer message ----------
+// Built locally from the verdict's own numbers (type, town, the fee it
+// works at). No signer data exists in this app, so none can leak into the
+// message. The app sends nothing — the agent copies the text and sends it
+// from their own messaging app, as always.
+function buildCounterText(r){
+  var label = TYPE_LABELS[r.type] || "signing";
+  var where = r.town ? " in " + r.town : "";
+  return "Hello, thank you for the offer. This is for the " + label + " signing" + where + ". " +
+    "After figuring my drive, printing and my time, I can do this one at " + money(r.counter) + ". " +
+    "If that works on your end, I am happy to take it. Either way, thank you for thinking of me.";
+}
+function showCounterMsg(){
+  if(!lastResult){ note("Evaluate an offer first."); return; }
+  document.getElementById("counterText").value = buildCounterText(lastResult);
+  document.getElementById("counterBox").classList.toggle("hidden", false);
+}
+function copyCounterMsg(){
+  var ta = document.getElementById("counterText");
+  if(!ta.value){ note("Write the counter message first."); return; }
+  ta.focus(); ta.select();
+  function done(){ note("Counter message copied. Paste it into your own messaging app to send it."); }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).then(done, function(){
+      try{ document.execCommand("copy"); }catch(e){}
+      done();
+    });
+  } else {
+    try{ document.execCommand("copy"); }catch(e){}
+    done();
+  }
 }
 
 // ---------- History (on-device only, one store: soe_history) ----------
@@ -921,6 +1022,7 @@ function scanScreenshot(input){
 migrate();
 typeDefaults(); fillSettings();
 renderPast(); renderPost();
+maybeShowFirstRun();
 </script>
 <div id="toast" class="toast" role="status"></div>
 <script>
