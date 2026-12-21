@@ -536,6 +536,7 @@ function runEvaluation(){
   var s = settings();
   var pages = parseFloat(pagesEl.value)||0, signM = estimateSigning(typeEl.value, pages), prepM = parseFloat(optPrepEl.value)||0;
   var r = compute(fee, trip, pages, signM, prepM, s);
+  r.prepUsed = prepM;
   r.fee = fee; r.type = typeEl.value;
   // History stores a town name only — never a typed street address.
   // A town typed in the Optional card wins; otherwise it comes from the
@@ -592,7 +593,9 @@ function buildCounterText(r){
 }
 function showCounterMsg(){
   if(!lastResult){ note("Evaluate an offer first."); return; }
-  document.getElementById("counterText").value = buildCounterText(lastResult);
+  var r = Object.assign({}, lastResult);
+  r.town = liveLabels().town;
+  document.getElementById("counterText").value = buildCounterText(r);
   document.getElementById("counterBox").classList.toggle("hidden", false);
 }
 function copyCounterMsg(){
@@ -649,11 +652,43 @@ function actualMath(fee, milesRT, pages, totalMins, s){
     actualNet:round2(net), actualPerHour:round2(perHour) };
 }
 
+// Town and company are history labels, not math (Addendum 24): they are
+// read from the Optional card as they stand when the user saves or writes
+// the counter message — never frozen at evaluate time. A blank town box
+// still falls back to the town the verdict derived at evaluate time.
+function liveLabels(){
+  return {
+    town: townEl.value.trim() || (lastResult ? lastResult.town : "") || "",
+    company: companyEl.value.trim()
+  };
+}
+
 function saveEntry(){
-  if(!lastResult){ return; }
+  if(!lastResult){ note("Evaluate an offer first."); return; }
+  // Prep minutes are part of the math. If they changed after the verdict,
+  // the verdict on screen no longer matches the offer as it now stands —
+  // refuse the stale save and say why, in so many words (Addendum 24).
+  var prepNow = parseFloat(optPrepEl.value)||0;
+  if(prepNow !== (lastResult.prepUsed||0)){
+    note("Prep time changed the math. Evaluate again so it's counted.");
+    return;
+  }
+  var lab = liveLabels();
   var took = (lastResult.verdict==="ACCEPT" || lastResult.verdict==="COUNTER");
-  var entry = { id:newId(), date:lastResult.date, town:lastResult.town||"—", type:lastResult.type,
-    company:lastResult.company||"—",
+  // A verdict already on the record (this same evaluation was saved a
+  // moment ago) gets its labels refreshed in place — never a duplicate,
+  // and the verdict stays live on screen for the counter message.
+  var found = lastResult.savedId ? findEntry(lastResult.savedId) : null;
+  if(found){
+    found.e.town = lab.town || "—";
+    found.e.company = lab.company || "—";
+    storeHistory(found.h);
+    if(took){ showArea("post"); }
+    else { note("Saved to your past evaluations on this phone."); renderPast(); }
+    return;
+  }
+  var entry = { id:newId(), date:lastResult.date, town:lab.town||"—", type:lastResult.type,
+    company:lab.company||"—",
     fee:lastResult.fee, net:round2(lastResult.net),
     perHour:round2(lastResult.perHour), verdict:lastResult.verdict };
   if(took){
@@ -663,7 +698,7 @@ function saveEntry(){
   var h = loadHistory();
   h.unshift(entry);
   storeHistory(h);
-  lastResult = null;
+  lastResult.savedId = entry.id;
   if(took){ showArea("post"); }
   else { note("Saved to your past evaluations on this phone."); renderPast(); }
 }
