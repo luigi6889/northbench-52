@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>SealMentor — Draft</title>
+<title>SealMentor</title>
 <script>
 // ---------- On-device error log (soe_errlog) ----------
 // Installed before anything else on the page so it can catch errors from
@@ -78,8 +78,6 @@
   .secthead:first-child{margin-top:0}
   header h1{margin:0; font-size:24px; letter-spacing:.2px}
   header p{margin:4px 0 0; font-size:14px; opacity:.85}
-  .draft{display:inline-block; margin-top:10px; font-size:12px; font-weight:700; letter-spacing:1.2px;
-    color:var(--navy2); background:var(--gold); padding:3px 10px; border-radius:999px}
   main{max-width:640px; margin:0 auto; padding:16px 14px 40px}
   .card{background:var(--paper); border:1px solid var(--line); border-radius:var(--radius);
     padding:16px; margin-bottom:16px; box-shadow:0 1px 3px rgba(30,58,95,.06)}
@@ -147,7 +145,6 @@
     <h1>SealMentor</h1>
   </div>
   <p>Know your numbers before you answer. Private — everything stays on this phone.</p>
-  <span class="draft">DRAFT PROTOTYPE</span>
 </header>
 
 <main>
@@ -211,7 +208,7 @@
         <p class="hint" id="locNote"></p>
         <label for="dest">Signing is in</label>
         <input id="dest" type="text" placeholder="Town or address" autocomplete="off">
-        <p class="hint" id="addrNote">This draft estimates distance from a small built-in list of Washington towns. Addresses are used only for the estimate and are <b>never saved</b>. If a town isn't in the list, switch to "I'll type miles."</p>
+        <p class="hint" id="addrNote">Distances are estimated from a small built-in list of Washington towns. Addresses are used only for the estimate and are <b>never saved</b>. If a town isn't in the list, switch to "I'll type miles."</p>
       </div>
     </div>
 
@@ -394,7 +391,7 @@
 </main>
 
 <footer>
-  Draft prototype for review. Manual input only. No account, no email access, no connection to
+  Manual input only. No account, no email access, no connection to
   SigningOrder, Snapdocs or any platform — and no way to send or accept anything from inside this app.
   Your history lives only in this phone's browser storage.
 </footer>
@@ -1132,7 +1129,7 @@ function scanScreenshot(input){
 // The log lives in soe_errlog (filled by the early head script). This
 // section only reads it and hands the text to the phone's own share /
 // mail / clipboard at the user's tap. The app sends nothing itself.
-var APP_VERSION = "soe-cache-v15";
+var APP_VERSION = "soe-cache-v16";
 function readErrLog(){
   try{ var a = JSON.parse(localStorage.getItem("soe_errlog") || "[]"); return Array.isArray(a) ? a : []; }
   catch(e){ return []; }
