@@ -300,7 +300,7 @@
       <h2>Your numbers</h2>
       <label for="irs">Mileage rate ($/mile)</label>
       <input id="irs" type="number" inputmode="decimal" min="0" step="0.01">
-      <p class="hint">Pre-filled at $0.70/mile, the rate used in our Dec 2026 validation math. Edit it when the IRS rate changes.</p>
+      <p class="hint">Pre-filled at $0.76/mile — the IRS rate in effect since July 1, 2026. Edit it when the IRS rate changes.</p>
       <label for="cpp">Printing cost ($/page)</label>
       <input id="cpp" type="number" inputmode="decimal" min="0" step="0.01">
       <label for="target">Target pay ($/hour) — counter aims here</label>
@@ -368,7 +368,7 @@ var TOWNS = {
 delete TOWNS["othena"]; delete TOWNS["umattilla"]; delete TOWNS["eltopia"]; delete TOWNS["el topia"];
 
 // ---------- Settings ----------
-var DEF = { irs:0.70, cpp:0.10, target:50, floor:25, homeBase:"" };
+var DEF = { irs:0.76, cpp:0.10, target:50, floor:25, homeBase:"" };
 function settings(){
   try{ var s = JSON.parse(localStorage.getItem("soe_settings")||"null"); if(s) return Object.assign({},DEF,s); }catch(e){}
   return Object.assign({},DEF);
