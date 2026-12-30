@@ -132,7 +132,7 @@
       </select>
       <button type="button" class="ghostbtn" id="scanBtn" onclick="document.getElementById('scanFile').click()">Fill from a screenshot</button>
       <input type="file" id="scanFile" accept="image/*" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden" onchange="scanScreenshot(this)">
-      <p class="hint" id="scanNote">Your screenshot is read right here on this phone — never uploaded, never saved. Only the offer numbers get filled in.</p>
+      <p class="hint" id="scanNote">Your screenshot is read right here on this phone — never uploaded, never saved. The fee and the signing place get filled in. Check them, then evaluate.</p>
     </div>
 
     <div class="card">
@@ -163,7 +163,7 @@
         <p class="hint" id="locNote"></p>
         <label for="dest">Signing is in</label>
         <input id="dest" type="text" placeholder="Town or address" autocomplete="off">
-        <p class="hint" id="addrNote">SealMentor estimates distance from a small built-in list of Washington towns. Addresses are used only for the estimate and are <b>never saved</b>. If a town isn't in the list, switch to "I'll type miles."</p>
+        <p class="hint" id="addrNote">Distances are estimated from a small built-in list of Washington towns. Addresses are used only for the estimate and are <b>never saved</b>. If a place isn't in the list, tapping Evaluate looks the drive up online — only the two places are sent, and nothing is saved. With no connection, switch to "I'll type miles."</p>
       </div>
     </div>
 
@@ -172,7 +172,7 @@
       <label for="pages">Pages to print</label>
       <input id="pages" type="number" inputmode="numeric" min="0" step="1">
       <p class="hint">Signing time is estimated from the type and the page count. Your real time is captured later, in Post Signing.</p>
-      <button class="bigbtn" onclick="runEvaluation()">Evaluate this offer</button>
+      <button class="bigbtn" onclick="evaluateWithLookup()">Evaluate this offer</button>
     </div>
 
     <div class="card" id="result">
@@ -480,6 +480,11 @@ function useMyLocation(){
 function estimateTrip(){
   var a = (myLoc && /current location/i.test(baseEl.value)) ? myLoc : townCoords(baseEl.value);
   var b = townCoords(destEl.value);
+  if((!a || !b) && driveLookup && driveLookup.key === lookupKey()){
+    // A place is not in the built-in list, but its drive was looked
+    // up online for exactly these two fields (see evaluateWithLookup).
+    return { miles1: driveLookup.miles1, mins1: driveLookup.mins1, estimated:true };
+  }
   if(!a || !b) return null;
   var R=3958.8, rad=function(d){return d*Math.PI/180;};
   var dLat=rad(b[0]-a[0]), dLon=rad(b[1]-a[1]);
@@ -497,6 +502,73 @@ function getTrip(){
   }
   return estimateTrip();
 }
+
+// ---------- Online drive lookup (unlisted places only) ----------
+// The one deliberate network exception beyond the screenshot reader,
+// added at Wicho's word (Dec 28, 2026): "si no está en la lista va a
+// poder calcular la aplicación el millaje" — if a place is not in the
+// built-in list, the app must still be able to calculate the mileage.
+// It fires ONLY when the user taps Evaluate and the offline town table
+// cannot resolve the pair. Only the two places are sent: the origin
+// (its text, or the coordinates behind "Current location") and the
+// destination text go to a geocoder (OpenStreetMap Nominatim), and
+// only coordinates go to the routing service (OSRM). The result is
+// held in memory for this estimate only and never saved — the same
+// rule as Current location. With no connection the lookup fails with
+// a plain note and typing the miles still works, exactly as before.
+// Listed towns and typed miles never touch the network.
+var driveLookup = null;
+function lookupKey(){
+  var k = baseEl.value.trim().toLowerCase();
+  if(myLoc && /current location/i.test(baseEl.value)) k += "|" + myLoc[0].toFixed(4) + "," + myLoc[1].toFixed(4);
+  return k + ">" + destEl.value.trim().toLowerCase();
+}
+function geocodePlace(q){
+  return fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(q))
+    .then(function(r){ return r.json(); })
+    .then(function(a){ return (a && a.length) ? { lat: parseFloat(a[0].lat), lon: parseFloat(a[0].lon) } : null; });
+}
+function resolveOriginPoint(){
+  if(myLoc && /current location/i.test(baseEl.value)) return Promise.resolve({ lat: myLoc[0], lon: myLoc[1] });
+  var c = townCoords(baseEl.value);
+  if(c) return Promise.resolve({ lat: c[0], lon: c[1] });
+  var q = baseEl.value.trim();
+  return q ? geocodePlace(q) : Promise.resolve(null);
+}
+var lookupBusy = false;
+function evaluateWithLookup(){
+  var fresh = driveLookup && driveLookup.key === lookupKey();
+  var needsLookup = mode === "addr" && !fresh && !lookupBusy
+    && baseEl.value.trim() !== "" && destEl.value.trim() !== "" && !estimateTrip();
+  if(!needsLookup){ runEvaluation(); return; }
+  if(isNaN(parseFloat(feeEl.value))){ runEvaluation(); return; } // let it give its usual fee-first note
+  lookupBusy = true;
+  var noteEl = document.getElementById("addrNote");
+  var prevNote = noteEl.textContent;
+  noteEl.textContent = "Looking up the drive online — only the two places are sent, and nothing is saved…";
+  var key = lookupKey();
+  Promise.all([resolveOriginPoint(), geocodePlace(destEl.value.trim())])
+    .then(function(res){
+      if(!res[0] || !res[1]) throw new Error("place not found");
+      var url = "https://router.project-osrm.org/route/v1/driving/" +
+        res[0].lon + "," + res[0].lat + ";" + res[1].lon + "," + res[1].lat + "?overview=false";
+      return fetch(url).then(function(r){ return r.json(); });
+    })
+    .then(function(route){
+      var rt = route && route.routes && route.routes[0];
+      if(!rt) throw new Error("no route");
+      driveLookup = { key: key, miles1: rt.distance / 1609.344, mins1: rt.duration / 60 };
+      noteEl.textContent = "Drive looked up online: " + driveLookup.miles1.toFixed(1) + " mi one way. Only the two places were sent; nothing was saved.";
+      lookupBusy = false;
+      runEvaluation();
+    })
+    .catch(function(){
+      lookupBusy = false;
+      noteEl.textContent = prevNote;
+      note("Couldn't look that drive up — no connection for the lookup, or the place wasn't found. Switch to \"I'll type miles\" and enter what your Maps app shows. That always works.");
+    });
+}
+
 
 // ---------- Core math ----------
 // Signing-time estimate (Wicho, Dec 21: no signing-time box; type + pages
@@ -538,7 +610,7 @@ function runEvaluation(){
   var trip = getTrip();
   if(!trip){
     note(mode==="manual" ? "Type the one-way miles and drive minutes from your Maps app."
-                          : "I couldn't place one of those towns in the built-in list. Switch to \"I'll type miles\" and enter what your Maps app shows.");
+                          : "I couldn't place one of those places in the built-in list, and no looked-up drive is on hand. Switch to \"I'll type miles\" and enter what your Maps app shows.");
     return;
   }
   var s = settings();
@@ -966,6 +1038,40 @@ function loadTesseract(){
   });
   return tessLoading;
 }
+// Signing location as printed (SigningOrder-style block): a "Signing
+// Location" label, a street line, then "CITY, ST ZIP". Read from the
+// raw lines (the flat text loses the layout). The city line is found
+// near the label when there is one, anywhere in the text otherwise;
+// the street is the nearest house-number line above it, with any date
+// or time the two-column layout merged onto its end cut off. Kept
+// even when the town is NOT in the built-in list — the destination box
+// takes the address as read and Evaluate looks the drive up online.
+function parseSigningLocation(text){
+  if(!text) return null;
+  var lines = String(text).split(/\r?\n/);
+  var labelAt = -1, i, j, k;
+  for(i = 0; i < lines.length; i++){ if(/signing\s+location/i.test(lines[i])){ labelAt = i; break; } }
+  var cityRe = /([A-Za-z][A-Za-z .'-]{1,40}),\s*(WA|OR|ID)\s+(\d{5})(?:-\d{4})?/;
+  function findCity(from, to){
+    for(j = from; j < to && j < lines.length; j++){
+      var m = lines[j].match(cityRe);
+      if(m) return { idx: j, city: m[1].trim(), state: m[2].toUpperCase(), zip: m[3] };
+    }
+    return null;
+  }
+  var hit = labelAt >= 0 ? findCity(labelAt, labelAt + 6) : null;
+  if(!hit) hit = findCity(0, lines.length);
+  if(!hit) return null;
+  var street = "";
+  for(k = hit.idx - 1; k >= 0 && k >= hit.idx - 3; k--){
+    var cut = lines[k].replace(/\d{1,2}\/\d{1,2}\/\d{2,4}.*$/, "").replace(/\d{1,2}:\d{2}.*$/, "");
+    var sm = cut.match(/(\d{1,6}\s+[A-Za-z0-9][A-Za-z0-9 .'-]*)/);
+    if(sm){ street = sm[1].replace(/\s+$/, ""); break; }
+  }
+  var cityTitle = titleCase(hit.city.replace(/^(Where|Location|City|Address|Signing|In)\s+/i, "").toLowerCase());
+  var full = (street ? titleCase(street.toLowerCase()) + ", " : "") + cityTitle + ", " + hit.state + " " + hit.zip;
+  return { text: full, city: cityTitle };
+}
 function parseOfferText(text){
   var out = {};
   if(!text) return out;
@@ -1002,6 +1108,9 @@ function parseOfferText(text){
   // Town: the built-in WA list (longest names first, via matchedTown).
   var town = matchedTown(flat);
   if(town) out.town = town;
+  // Signing location as printed, kept even when its town is unlisted.
+  var loc = parseSigningLocation(text);
+  if(loc) out.location = loc;
   // Destination fallback: a "City, WA 98620" line (Snapdocs prints one even
   // for towns outside the built-in list). City/state/ZIP only, never a
   // street address, so no signer data is ever pulled from the picture.
@@ -1026,10 +1135,17 @@ function applyScan(got){
     destEl.value = titleCase(got.town);
     townEl.value = titleCase(got.town);
     placePart = titleCase(got.town);
+  } else if(got.location){
+    // Unlisted town: the destination box takes the address exactly as
+    // read; tapping Evaluate looks the drive up online (never saved).
+    setMode("addr");
+    destEl.value = got.location.text;
+    townEl.value = got.location.city;
+    placePart = got.location.city;
   } else if(got.destText){
     setMode("addr");
     destEl.value = got.destText;
-    placePart = got.destText + " (not in my town list \u2014 enter miles if the estimate can't place it)";
+    placePart = got.destText + " (not in my town list \u2014 Evaluate will look the drive up online)";
   } else if(got.miles1){
     setMode("manual");
     milesEl.value = got.miles1;
